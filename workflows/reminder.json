@@ -1,0 +1,222 @@
+{
+  "name": "Hatırlatıcı",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b5a11421-679b-4add-abc5-bdf72aa05b73",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "id": "77b50d81-18ac-4b31-b678-f9aa8777f3b3",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⏰ Hatırlatma: {{ $json.baslik }}\n{{ $json.saat }} | {{ $json.takvim }}\n{{ $json.kalan_dk }} dakika sonra başlıyor.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1424,
+        0
+      ],
+      "id": "49f032a5-863a-42e9-ac14-bba7db6bc9d8",
+      "name": "Telegram gönder",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/me/calendars",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "478a1cf9-ce91-4e42-a0ac-a8ddc2054fcc",
+      "name": "Takvimleri ayır",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/calendars/{{ $json.id }}/calendarView",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "startDateTime",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "name": "endDateTime",
+              "value": "={{ $now.plus({hours: 24}).toISO() }}"
+            },
+            {
+              "name": "$select",
+              "value": "id,subject,start,end,isAllDay,isReminderOn,reminderMinutesBeforeStart"
+            },
+            {
+              "name": "$orderby",
+              "value": "start/dateTime"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.timezone=\"Europe/Istanbul\""
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        736,
+        0
+      ],
+      "id": "0bdcf94b-c6af-401d-94d8-a05c8b9f16fd",
+      "name": "Yaklaşan Etkinlikler",
+      "retryOnFail": true,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const calendars = $('Split Out').all();\nconst now = DateTime.now().setZone('Europe/Istanbul');\nconst out = [];\n\n$input.all().forEach((item, i) => {\n  const calName = calendars[i]?.json?.name ?? 'Takvim';\n  for (const ev of item.json.value || []) {\n    if (!ev.isReminderOn || ev.isAllDay) continue;\n    const start = DateTime.fromISO(ev.start.dateTime, { zone: 'Europe/Istanbul' });\n    const end = DateTime.fromISO(ev.end.dateTime, { zone: 'Europe/Istanbul' });\n    const notifyAt = start.minus({ minutes: ev.reminderMinutesBeforeStart ?? 15 });\n    // Hatırlatma zamanı son 5 dakika içindeyse gönder (her etkinlik bir kez)\n    if (notifyAt > now.minus({ minutes: 5 }) && notifyAt <= now) {\n      out.push({ json: {\n        baslik: ev.subject,\n        takvim: calName,\n        saat: `${start.toFormat('HH:mm')}–${end.toFormat('HH:mm')}`,\n        kalan_dk: Math.max(0, Math.round(start.diff(now, 'minutes').minutes)),\n      }});\n    }\n  }\n});\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        0
+      ],
+      "id": "c42298dd-ed54-4c46-9219-febf282e71fb",
+      "name": "Zamanı gelenler"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Takvimleri ayır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Yaklaşan Etkinlikler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takvimleri ayır": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yaklaşan Etkinlikler": {
+      "main": [
+        [
+          {
+            "node": "Zamanı gelenler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zamanı gelenler": {
+      "main": [
+        [
+          {
+            "node": "Telegram gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

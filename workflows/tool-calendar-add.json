@@ -1,0 +1,526 @@
+{
+  "name": "Takvim: Etkinlik Ekle",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "baslik"
+            },
+            {
+              "name": "baslangic"
+            },
+            {
+              "name": "bitis"
+            },
+            {
+              "name": "takvim"
+            },
+            {
+              "name": "hatirlatma_dk",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -624,
+        16
+      ],
+      "id": "29879f60-b938-497d-9ea9-0f3604ecb28f",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/me/calendars",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "52d97a2e-9b32-407d-88f7-be8248528723",
+      "name": "Takvimleri getir",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('When Executed by Another Workflow').first().json;\nconst cals = $input.first().json.value || [];\nconst hedef = (input.takvim || 'Önemli').toLocaleLowerCase('tr');\n\nconst cal = cals.find(c => c.name.toLocaleLowerCase('tr') === hedef)\n         || cals.find(c => c.name === 'Önemli')\n         || cals[0];\n\nreturn [{ json: {\n  takvim_id: cal.id,\n  takvim_adi: cal.name,\n  body: {\n    subject: input.baslik,\n    start: { dateTime: input.baslangic, timeZone: 'Europe/Istanbul' },\n    end: { dateTime: input.bitis, timeZone: 'Europe/Istanbul' },\n    isReminderOn: true,\n    reminderMinutesBeforeStart: Number(input.hatirlatma_dk) || 15,\n  },\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "3e63859c-e4af-4a32-9acb-8d713d814e1c",
+      "name": "Takvimi bul ve hazırla"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/me/calendars/{{ $json.takvim_id }}/events",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "id": "735881c2-4d6f-4080-9a55-cbfcf8a86793",
+      "name": "Etkinliği oluştur",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tarih": "={{ $now.toISO() }}",
+            "islem": "ekleme",
+            "baslik": "={{ $('Etkinliği oluştur').item.json.subject }}",
+            "detay": "={{ $('When Executed by Another Workflow').item.json.baslangic + ' / ' + $('Takvimi bul ve hazırla').item.json.takvim_adi }}",
+            "sonuc": "basarili"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tarih",
+              "displayName": "tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "islem",
+              "displayName": "islem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detay",
+              "displayName": "detay",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sonuc",
+              "displayName": "sonuc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "id": "ae92d4cc-808d-402b-9e01-1e6533fcf655",
+      "name": "İşlemi kaydet"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a09bebc2-d974-419d-b0d1-f0b68ff449dc",
+              "name": "durum",
+              "value": "eklendi",
+              "type": "string"
+            },
+            {
+              "id": "b4f6a04a-04e0-4a31-b758-1a734743921c",
+              "name": "baslik",
+              "value": "={{ $('Etkinliği oluştur').item.json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "d41a6245-cbb3-4bdb-ac9e-c6dcd87d404b",
+              "name": "baslangic",
+              "value": "={{ $('When Executed by Another Workflow').item.json.baslangic }}",
+              "type": "string"
+            },
+            {
+              "id": "9b97eac3-0004-4087-b40e-0d2b29b5dc0c",
+              "name": "takvim",
+              "value": "={{ $('Takvimi bul ve hazırla').item.json.takvim_adi }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "4ef3e759-6431-4cbe-9baa-04f99ad8ce80",
+      "name": "Sonuç"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "islem",
+              "keyValue": "ekleme"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -416,
+        16
+      ],
+      "id": "8d28013a-89df-4cb3-a560-9b77d4df1e9d",
+      "name": "Son eklemeleri getir",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const SINIR = 5;\nconst esik = DateTime.now().minus({ minutes: 10 });\n\nconst son10dk = $input.all().filter(i => {\n  const t = i.json.tarih;\n  if (!t) return false;\n  const zaman = t instanceof Date ? DateTime.fromJSDate(t) : DateTime.fromISO(String(t));\n  return zaman.isValid && zaman > esik;\n}).length;\n\nreturn [{ json: { son10dk, izin: son10dk < SINIR } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        16
+      ],
+      "id": "2c7cfae1-e7b5-4441-bd5c-a537696716f3",
+      "name": "Sınır kontrolü"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f4b8feb9-a866-4de2-972d-f8ec212d4985",
+              "leftValue": "={{ $json.izin }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -32,
+        16
+      ],
+      "id": "932e4c40-cf8f-4ba2-ac1e-065f0cd3d5e2",
+      "name": "Sınır içinde mi?"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tarih": "={{ $now.toISO() }}",
+            "islem": "ekleme_reddedildi",
+            "baslik": "={{ $('When Executed by Another Workflow').item.json.baslik }}",
+            "detay": "={{ 'Son 10 dakikada ' + $('Sınır kontrolü').item.json.son10dk + ' ekleme' }}",
+            "sonuc": "sinir_asildi"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tarih",
+              "displayName": "tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "islem",
+              "displayName": "islem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detay",
+              "displayName": "detay",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sonuc",
+              "displayName": "sonuc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        304
+      ],
+      "id": "2770dbec-7e72-4a72-a141-2e6cc043e4ec",
+      "name": "Reddi kaydet"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "69afa011-22e8-47dd-a25c-fbdce8e6913c",
+              "name": "durum",
+              "value": "REDDEDİLDİ: Son 10 dakikada en fazla 5 etkinlik eklenebilir, güvenlik sınırı aşıldı. Bu etkinlik eklenmedi. Kullanıcıya bunu açıkça bildir.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        384,
+        304
+      ],
+      "id": "7d6bbc7e-63c7-425e-807f-047dcd568c91",
+      "name": "Sonuç(reddedildi)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Son eklemeleri getir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takvimleri getir": {
+      "main": [
+        [
+          {
+            "node": "Takvimi bul ve hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takvimi bul ve hazırla": {
+      "main": [
+        [
+          {
+            "node": "Etkinliği oluştur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Etkinliği oluştur": {
+      "main": [
+        [
+          {
+            "node": "İşlemi kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İşlemi kaydet": {
+      "main": [
+        [
+          {
+            "node": "Sonuç",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Son eklemeleri getir": {
+      "main": [
+        [
+          {
+            "node": "Sınır kontrolü",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sınır kontrolü": {
+      "main": [
+        [
+          {
+            "node": "Sınır içinde mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sınır içinde mi?": {
+      "main": [
+        [
+          {
+            "node": "Takvimleri getir",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reddi kaydet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reddi kaydet": {
+      "main": [
+        [
+          {
+            "node": "Sonuç(reddedildi)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

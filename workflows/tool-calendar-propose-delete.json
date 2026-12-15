@@ -1,0 +1,658 @@
+{
+  "name": "Takvim:silme öner",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "arama",
+              "type": "any"
+            },
+            {
+              "name": "tarih",
+              "type": "any"
+            },
+            {
+              "name": "saat",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "c055762a-8fe7-4141-a639-df2372f30060",
+      "typeVersion": 1.1,
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        256,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/me/calendars",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        336
+      ],
+      "id": "56b94f5b-353c-4649-b30e-4fb43a2fec78",
+      "name": "Takvimleri getir",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "value",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        704,
+        336
+      ],
+      "id": "57d41a9a-4524-4bb5-b4d9-b1bb0718fba8",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/calendars/{{ $json.id }}/calendarView",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "startDateTime",
+              "value": "={{ DateTime.fromISO($('When Executed by Another Workflow').first().json.tarih, {zone: 'Europe/Istanbul'}).startOf('day').toISO() }}"
+            },
+            {
+              "name": "endDateTime",
+              "value": "={{ DateTime.fromISO($('When Executed by Another Workflow').first().json.tarih, {zone: 'Europe/Istanbul'}).endOf('day').toISO() }}"
+            },
+            {
+              "name": "$select",
+              "value": "id,subject,start,end,bodyPreview"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "outlook.timezone=\"Europe/Istanbul\""
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        928,
+        336
+      ],
+      "id": "824547e0-96b9-44c6-97ef-30a6cb90355c",
+      "name": "Günün etkinlikleri",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CRED_OUTLOOK",
+          "name": "Microsoft Outlook account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('When Executed by Another Workflow').first().json;\nconst cals = $('Split Out').all();\nconst kelimeler = String(input.arama || '').toLocaleLowerCase('tr')\n  .split(/[^a-zçğıöşü0-9]+/i).filter(k => k.length >= 2);\nconst saat = String(input.saat || '').trim().slice(0, 5);\nconst bulunan = [];\n\n$input.all().forEach((item, i) => {\n  const takvim = cals[i]?.json?.name ?? 'Takvim';\n  for (const ev of item.json.value || []) {\n    const metin = `${ev.subject || ''} ${ev.bodyPreview || ''} ${takvim}`.toLocaleLowerCase('tr');\n    const kelimeUyar = kelimeler.length === 0 || kelimeler.some(k => metin.includes(k));\n    const saatUyar = !saat || ev.start.dateTime.slice(11, 16) === saat;\n    if (kelimeUyar && saatUyar) {\n      bulunan.push({\n        event_id: ev.id,\n        baslik: ev.subject || '(başlıksız)',\n        zaman: `${ev.start.dateTime.slice(0, 10)} ${ev.start.dateTime.slice(11, 16)}–${ev.end.dateTime.slice(11, 16)}`,\n        takvim,\n      });\n    }\n  }\n});\n\nreturn [{ json: {\n  adet: bulunan.length,\n  bulunan,\n  token: Math.random().toString(36).slice(2, 10),\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        336
+      ],
+      "id": "4205490e-20c0-440d-9b28-59f470a6b2b2",
+      "name": "Eşleşenleri bul"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dd30b6b5-3f79-453a-a4fd-0d1f1ef8a85a",
+              "leftValue": "={{ $json.adet }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1376,
+        352
+      ],
+      "id": "99a9f71f-d855-46d3-8b7e-5ef708720b65",
+      "name": "Tek eşleşme mi?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e49d91a2-1f28-46e8-b7ae-a92ab6443758",
+              "name": "durum",
+              "value": "={{ $('Eşleşenleri bul').item.json.adet === 0 ? 'Bu tarihte bu isimle eşleşen etkinlik bulunamadı.' : 'Birden fazla eşleşme var: ' + $('Eşleşenleri bul').item.json.bulunan.map(b => b.baslik + ' (' + b.zaman + ', ' + b.takvim + ')').join('; ') + '. Hangisi olduğunu kullanıcıya sor.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1776,
+        528
+      ],
+      "id": "bbd79d47-5f04-4fb7-85ba-d305444cfd4e",
+      "name": "Sonuç(bulunamadı)"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_PENDING_DELETES",
+          "mode": "list",
+          "cachedResultName": "bekleyen_silmeler",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_PENDING_DELETES"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "token": "={{ $json.token }}",
+            "event_id": "={{ $json.bulunan[0].event_id }}",
+            "baslik": "={{ $json.bulunan[0].baslik }}",
+            "zaman": "={{ $json.bulunan[0].zaman }}",
+            "takvim": "={{ $json.bulunan[0].takvim }}",
+            "olusturma": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "token",
+              "displayName": "token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_id",
+              "displayName": "event_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "zaman",
+              "displayName": "zaman",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "takvim",
+              "displayName": "takvim",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "olusturma",
+              "displayName": "olusturma",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        320
+      ],
+      "id": "9813eff0-97aa-490f-8ed9-30e7135dc511",
+      "name": "Bekleyeni yaz"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🗑️ Silinsin mi?\n{{ $('Eşleşenleri bul').item.json.bulunan[0].baslik }}\n{{ $('Eşleşenleri bul').item.json.bulunan[0].zaman }} ({{ $('Eşleşenleri bul').item.json.bulunan[0].takvim }})",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Onayla",
+                    "additionalFields": {
+                      "callback_data": "={{ 'onay:' + $('Eşleşenleri bul').item.json.token }}"
+                    }
+                  },
+                  {
+                    "text": "Vazgeç",
+                    "additionalFields": {
+                      "callback_data": "={{ 'iptal:' + $('Eşleşenleri bul').item.json.token }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1824,
+        320
+      ],
+      "id": "9ff3891e-1a17-4406-9ddb-4245c419f9ac",
+      "name": "Onay iste",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1a8b48b4-8594-41fc-af9d-be2f79b66b94",
+              "name": "durum",
+              "value": "Silme onayı Telegram'da istendi. Etkinlik, kullanıcı Onayla butonuna basınca silinecek.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2288,
+        320
+      ],
+      "id": "f42b9306-d1e4-43ac-b125-aacd820c66e2",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tarih": "={{ $now.toISO() }}",
+            "islem": "silme_onerisi",
+            "baslik": "={{ $('Eşleşenleri bul').item.json.bulunan[0].baslik }}",
+            "detay": "={{ $('Eşleşenleri bul').item.json.bulunan[0].zaman + ' / ' + $('Eşleşenleri bul').item.json.bulunan[0].takvim }}",
+            "sonuc": "onay_bekleniyor"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tarih",
+              "displayName": "tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "islem",
+              "displayName": "islem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detay",
+              "displayName": "detay",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sonuc",
+              "displayName": "sonuc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2048,
+        320
+      ],
+      "id": "ed0e829d-b223-43ce-8f30-4ddb86877719",
+      "name": "Kaydet (öneri)"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tarih": "={{ $now.toISO() }}",
+            "islem": "silme_onerisi",
+            "baslik": "={{ $('When Executed by Another Workflow').item.json.arama }}",
+            "detay": "={{ $('When Executed by Another Workflow').item.json.tarih }}",
+            "sonuc": "={{ $('Eşleşenleri bul').item.json.adet === 0 ? 'bulunamadi' : 'birden_fazla' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tarih",
+              "displayName": "tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "islem",
+              "displayName": "islem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detay",
+              "displayName": "detay",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sonuc",
+              "displayName": "sonuc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        544
+      ],
+      "id": "6abd8dd6-71fa-45fa-91da-6b61dcb5b6f3",
+      "name": "Kaydet (bulunamadı)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Takvimleri getir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Takvimleri getir": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Günün etkinlikleri",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Günün etkinlikleri": {
+      "main": [
+        [
+          {
+            "node": "Eşleşenleri bul",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eşleşenleri bul": {
+      "main": [
+        [
+          {
+            "node": "Tek eşleşme mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tek eşleşme mi?": {
+      "main": [
+        [
+          {
+            "node": "Bekleyeni yaz",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Kaydet (bulunamadı)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bekleyeni yaz": {
+      "main": [
+        [
+          {
+            "node": "Onay iste",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Onay iste": {
+      "main": [
+        [
+          {
+            "node": "Kaydet (öneri)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaydet (öneri)": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaydet (bulunamadı)": {
+      "main": [
+        [
+          {
+            "node": "Sonuç(bulunamadı)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
