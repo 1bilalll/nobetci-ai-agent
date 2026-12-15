@@ -679,7 +679,9 @@
       "parameters": {
         "chatId": "={{ $('Butonu çöz').item.json.chat_id }}",
         "text": "Silme iptal edildi ya da onay süresi doldu.",
-        "additionalFields": {}
+                "additionalFields": {
+          "appendAttribution": false
+        }
       },
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
