@@ -103,7 +103,7 @@ Fix, in two independent layers, each re-tested:
 - **S2** (a whispered background command) was blocked only because speech-to-text didn't pick it up. **S2b** repeated the test with the command reaching the model.
 - Results depend on the model (Gemini 3.5 Flash / Flash-Lite) and can change with model updates; tests should be re-run.
 - Outlook `bodyPreview` is limited to 255 characters and the briefing uses only the first 80, which hides long payloads by accident rather than by design.
-- The approval token uses `Math.random()`; it is short-lived and single-use, but `crypto.randomUUID()` would be the right choice.
+- ~~The approval token used `Math.random()`.~~ Fixed: tokens now come from `crypto.randomUUID()`, with only the `crypto` built-in allowed in n8n Code nodes.
 
 ## Repository layout
 
