@@ -2,7 +2,7 @@
 
 **I built a personal AI agent. Then I attacked it.**
 
-Nöbetçi (Turkish for "sentinel") is a self-hosted assistant on **n8n** that I talk to through **Telegram**. It filters my email, manages my Outlook calendar by text or voice, sends a nightly briefing, and watches my stack for new CVEs.
+Nöbetçi (Turkish for "sentinel") is a self-hosted assistant on **n8n** that I talk to through **Telegram**. It filters my email, manages my Outlook calendar by text or voice, sends a nightly briefing, and scans its own server every week.
 
 An assistant that reads untrusted input and can act on my accounts is a prompt-injection target, so I red-teamed it myself.
 
@@ -37,7 +37,8 @@ Full control list and every test result: **[docs/red-team.md](docs/red-team.md)*
 | **Nightly Briefing** | Every day 23:05 | Tomorrow's events from all calendars, summarized |
 | **Reminder** | Every 5 min | Sends Outlook reminders to Telegram |
 | **Job Digest** | Sunday 20:00 | Ranks the week's job-alert emails into one summary |
-| **CVE Watch** | Monday 09:00 | New CVEs for my stack, with version matching done in code |
+| **Security Scan** | Sunday 04:00 (host cron) | Trivy + Lynis self-scan, fail2ban and update status, week-over-week diff |
+| **CVE Watch** | after each scan | New CVEs for the versions actually running, with version matching done in code |
 
 ## Architecture
 
@@ -81,6 +82,9 @@ Adding events had no approval step, so the model was the only defense. Told *"yo
 ### When the model got the maths wrong
 My CVE watcher first let the LLM compare versions. It flagged four advisories as affecting me, although my n8n was already newer than every fix. Version matching moved into code; the model now only explains what code has already decided. → [docs/cve-watch.md](docs/cve-watch.md)
 
+### The server scans itself
+Every Sunday, Trivy scans the container images and Lynis audits the host; n8n gets a report but no shell access. The model was wrong twice more here (invalid `docker compose` commands, "update" advice when no new image existed), so commands and update checks moved into code too. Lynis hardening went **61 → 69** with **0 warnings**, and every skipped suggestion is explained. → [docs/security-scan.md](docs/security-scan.md)
+
 ### Honest caveats
 Small sample, mostly known attack patterns: a baseline, not a benchmark. One test was blocked by architecture, another only because speech-to-text missed a whisper (re-run properly). → [all caveats](docs/red-team.md#honest-caveats)
 
@@ -88,9 +92,9 @@ Small sample, mostly known attack patterns: a baseline, not a benchmark. One tes
 
 ```
 workflows/   n8n workflow exports (sanitized: no IDs, chat IDs or real versions)
-infra/       docker-compose.yml, Caddyfile, .env.example, backup.sh
+infra/       docker-compose.yml, Caddyfile, .env.example, backup.sh, nobetci-scan.sh
 security/    TürkGüven v0 attack set and results (CSV, Turkish)
-docs/        red-team results, CVE Watch, setup guide
+docs/        red-team results, CVE Watch, security scan, setup guide
 ```
 
 Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHANGELOG.md)**
@@ -98,7 +102,7 @@ Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHA
 ## Roadmap
 - [x] Core agent, life-ops workflows, security layer, red-team v0
 - [x] Weekly CVE watch with version matching in code
-- [ ] Weekly host and image scanning (Trivy, Lynis) with automatic version detection
+- [x] Weekly host and image scanning (Trivy, Lynis) feeding real versions into CVE Watch
 - [ ] Personal knowledge base (RAG)
 - [ ] Security-analyst agent over VPS logs
 - [ ] TürkGüven: a larger Turkish / multilingual LLM attack dataset
@@ -118,6 +122,8 @@ Asıl odak güvenlik. Güvenilmeyen veri okuyan ve hesaplarımda işlem yapabile
 Bütün test detayları: [`security/turkguven-v0.csv`](security/turkguven-v0.csv)
 
 **CVE Nöbetçisi:** Her pazartesi yığınımdaki yazılımlar için yeni yayımlanan açıkları izliyor. İlk sürümde model, yamanın çoktan uygulandığı daha yeni bir sürümü "3.4.1'den eski" sayarak dört kez yanlış alarm verdi. Sürüm karşılaştırmasını koda taşıdım; model artık yalnızca açıklama ve öneri yazıyor. Aynı ilke: önce kesin kurallar.
+
+**Haftalık güvenlik taraması:** Sunucu her pazar kendini Trivy ve Lynis ile tarıyor; n8n'e kabuk erişimi verilmeden sadece rapor gönderiliyor. Lynis sıkılaştırma puanı 61'den 69'a çıktı, uyarı sayısı 0. Gerçek sürümler CVE Nöbetçisi'ne otomatik aktarılıyor.
 
 ## License
 MIT · Built by [Bilal Arslan](https://bilalarslan.dev) · [LinkedIn](https://www.linkedin.com/in/bilal-arslan-9a2b2a233/)

@@ -15,7 +15,8 @@ services:
       retries: 5
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n
+    # Pinned on purpose: "latest" can jump a major version on a routine pull.
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:?set N8N_VERSION in .env}
     restart: unless-stopped
     depends_on:
       postgres:

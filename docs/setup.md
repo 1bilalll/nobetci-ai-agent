@@ -19,4 +19,5 @@ Prompts and messages are in Turkish, because that's the language I use.
 - Only Caddy is exposed; n8n and Postgres are reachable only inside the Docker network.
 - n8n Code nodes may use only the `crypto` built-in (`NODE_FUNCTION_ALLOW_BUILTIN=crypto`).
 - Nightly encrypted backup: [`infra/backup.sh`](../infra/backup.sh).
-- If you deploy CVE Watch, set your versions in the workflow and keep them out of public repositories.
+- n8n is pinned via `N8N_VERSION` in `.env`; upgrade deliberately (backup → release notes → change tag).
+- Weekly self-scan (Trivy + Lynis) and CVE Watch: see [security-scan.md](security-scan.md).
