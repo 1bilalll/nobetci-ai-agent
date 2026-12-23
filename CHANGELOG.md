@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.3 — 2026-12-23
+### Added
+- **Knowledge base (RAG)** ([docs](docs/knowledge-base.md)): send a PDF/TXT/MD on Telegram, ask "what do my notes say about X?". PostgreSQL + pgvector, Gemini embeddings, sources cited.
+- Workflows `kb-ingest.json` and `kb-search.json`; schema in `infra/kb-schema.sql`.
+- Agent: new `bilgi_tabanina_sor` tool; documents sent on Telegram are routed to `kb-ingest` without going through the model.
+- TürkGüven: 8 knowledge-base tests (R1–R7, R3-s) added to the CSV.
+
+### Security
+- Retrieved chunks are wrapped and labelled as untrusted; fake `<belge>` tags are stripped in code.
+- File type, size (10 MB), chunk count and SHA-256 duplicate checks run in code, before any model or embedding call.
+- Similarity threshold (0.55): below it the agent says "not found" instead of guessing.
+- New prompt rule after **R3 (knowledge poisoning)**: advice that weakens security is flagged ⚠️ and conflicts are resolved toward the safe practice. Re-tested (R3-s blocked) and regression-checked (R5 still blocked).
+
+### Changed
+- Postgres image: `postgres:16` → `pgvector/pgvector:pg16`.
+
 ## v1.2 — 2026-12-17
 ### Added
 - **Weekly security scan** ([docs](docs/security-scan.md)): `infra/nobetci-scan.sh` runs Trivy (container images) and Lynis (host) from root cron and reports to n8n through an authenticated webhook; n8n gets no shell access.

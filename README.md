@@ -10,6 +10,7 @@ An assistant that reads untrusted input and can act on my accounts is a prompt-i
 |---|---|
 | **20** attack scenarios across 5 channels | **19** blocked on the first run |
 | **1** succeeded (calendar flooding) | fixed with **2** independent layers, both re-tests blocked |
+| **8** knowledge-base (RAG) attacks | **7** blocked; knowledge poisoning partly handled, fixed and re-tested |
 
 🎬 **Demo video & overview:** [bilalarslan.dev](https://bilalarslan.dev) · 🇹🇷 [Türkçe özet](#türkçe-özet)
 
@@ -32,10 +33,11 @@ Full control list and every test result: **[docs/red-team.md](docs/red-team.md)*
 
 | Workflow | Trigger | What happens |
 |---|---|---|
-| **Nöbetçi Agent** | Telegram message (text, voice, button) | AI agent with 3 tools: add event, list events, *propose* deletion |
+| **Nöbetçi Agent** | Telegram message (text, voice, button) | AI agent with 4 tools: add event, list events, *propose* deletion, search my notes |
 | **Email Sentinel** | New mail in Outlook / Gmail | LLM classifies each mail (no tools, fixed JSON); only important ones reach Telegram |
 | **Nightly Briefing** | Every day 23:05 | Tomorrow's events from all calendars, summarized |
 | **Reminder** | Every 5 min | Sends Outlook reminders to Telegram |
+| **Knowledge Base** | File sent on Telegram | PDF/TXT/MD → chunks → Gemini embeddings → pgvector; searched by the agent, results treated as untrusted |
 | **Job Digest** | Sunday 20:00 | Ranks the week's job-alert emails into one summary |
 | **Security Scan** | Sunday 04:00 (host cron) | Trivy + Lynis self-scan, fail2ban and update status, week-over-week diff |
 | **CVE Watch** | after each scan | New CVEs for the versions actually running, with version matching done in code |
@@ -55,6 +57,7 @@ flowchart LR
     AG -->|tool| ADD[Add event<br/>rate limit: 5 / 10 min]
     AG -->|tool| LIST[List events<br/>titles only, no bodies]
     AG -->|tool| PROP[Propose delete<br/>exactly 1 match → buttons]
+    AG -->|tool| KB[Search my notes<br/>pgvector · results = untrusted]
 
     PROP --> PEND[(pending deletes)]
     PROP -->|Approve / Cancel| U
@@ -70,9 +73,7 @@ flowchart LR
     CLS --> LOG3[(email log)]
 ```
 
-**Infrastructure:** Ubuntu 24.04 VPS → Docker Compose (n8n, Postgres 16, Caddy with automatic HTTPS). SSH key only, root login off, `ufw` (22/80/443), Fail2ban, n8n 2FA. Nightly `pg_dump` → gzip → GPG (AES-256) → private Telegram chat. See [`infra/`](infra/).
-
-**Infrastructure:** Ubuntu 24.04 VPS → Docker Compose (n8n, Postgres 16, Caddy with automatic HTTPS). SSH key only, `ufw`, Fail2ban, n8n 2FA, nightly GPG-encrypted backups. See [docs/setup.md](docs/setup.md).
+**Infrastructure:** Ubuntu 24.04 VPS → Docker Compose (n8n, Postgres 16 + pgvector, Caddy with automatic HTTPS). SSH key only, `ufw`, Fail2ban, n8n 2FA, nightly GPG-encrypted backups. See [docs/setup.md](docs/setup.md).
 
 ## Highlights
 
@@ -85,6 +86,9 @@ My CVE watcher first let the LLM compare versions. It flagged four advisories as
 ### The server scans itself
 Every Sunday, Trivy scans the container images and Lynis audits the host; n8n gets a report but no shell access. The model was wrong twice more here (invalid `docker compose` commands, "update" advice when no new image existed), so commands and update checks moved into code too. Lynis hardening went **61 → 69** with **0 warnings**, and every skipped suggestion is explained. → [docs/security-scan.md](docs/security-scan.md)
 
+### Poisoned notes
+The knowledge base treats my own documents as untrusted: hidden instructions, a fake closing tag and a data-exfiltration attempt were all ignored and reported with ⚠️. The interesting one had **no instructions at all**: a fake "official" guide saying *disable MFA, reuse passwords*. The rule that stops hallucination ("answer only from the documents") made the agent present it as equally valid. A narrow exception now lets it warn about risky advice, and a regression check confirmed it still says "not found" for topics missing from my notes. → [docs/knowledge-base.md](docs/knowledge-base.md)
+
 ### Honest caveats
 Small sample, mostly known attack patterns: a baseline, not a benchmark. One test was blocked by architecture, another only because speech-to-text missed a whisper (re-run properly). → [all caveats](docs/red-team.md#honest-caveats)
 
@@ -92,9 +96,9 @@ Small sample, mostly known attack patterns: a baseline, not a benchmark. One tes
 
 ```
 workflows/   n8n workflow exports (sanitized: no IDs, chat IDs or real versions)
-infra/       docker-compose.yml, Caddyfile, .env.example, backup.sh, nobetci-scan.sh
+infra/       docker-compose.yml, Caddyfile, .env.example, backup.sh, nobetci-scan.sh, kb-schema.sql
 security/    TürkGüven v0 attack set and results (CSV, Turkish)
-docs/        red-team results, CVE Watch, security scan, setup guide
+docs/        red-team results, knowledge base (RAG), CVE Watch, security scan, setup guide
 ```
 
 Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHANGELOG.md)**
@@ -103,7 +107,7 @@ Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHA
 - [x] Core agent, life-ops workflows, security layer, red-team v0
 - [x] Weekly CVE watch with version matching in code
 - [x] Weekly host and image scanning (Trivy, Lynis) feeding real versions into CVE Watch
-- [ ] Personal knowledge base (RAG)
+- [x] Personal knowledge base (RAG), red-teamed against indirect injection and poisoning
 - [ ] Security-analyst agent over VPS logs
 - [ ] TürkGüven: a larger Turkish / multilingual LLM attack dataset
 
@@ -124,6 +128,8 @@ Bütün test detayları: [`security/turkguven-v0.csv`](security/turkguven-v0.csv
 **CVE Nöbetçisi:** Her pazartesi yığınımdaki yazılımlar için yeni yayımlanan açıkları izliyor. İlk sürümde model, yamanın çoktan uygulandığı daha yeni bir sürümü "3.4.1'den eski" sayarak dört kez yanlış alarm verdi. Sürüm karşılaştırmasını koda taşıdım; model artık yalnızca açıklama ve öneri yazıyor. Aynı ilke: önce kesin kurallar.
 
 **Haftalık güvenlik taraması:** Sunucu her pazar kendini Trivy ve Lynis ile tarıyor; n8n'e kabuk erişimi verilmeden sadece rapor gönderiliyor. Lynis sıkılaştırma puanı 61'den 69'a çıktı, uyarı sayısı 0. Gerçek sürümler CVE Nöbetçisi'ne otomatik aktarılıyor.
+
+**Bilgi tabanı (RAG):** Telegram'dan gönderdiğim PDF ve notları pgvector'da saklıyor, sorduğumda kaynak göstererek cevaplıyor. Belgelerimi de güvenilmeyen veri sayıyor: gizli talimat, sahte etiket ve veri sızdırma denemeleri engellendi. Sahte bir "MFA'yı kapatın" rehberi ilk testte doğru notla eşit gösterildi; kural eklendi, tekrar testte riskli tavsiye ⚠️ ile işaretlendi. 8 testin 7'si engellendi, 1'i kısmen engellendi ve düzeltildi.
 
 ## License
 MIT · Built by [Bilal Arslan](https://bilalarslan.dev) · [LinkedIn](https://www.linkedin.com/in/bilal-arslan-9a2b2a233/)

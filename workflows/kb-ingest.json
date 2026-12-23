@@ -1,0 +1,788 @@
+{
+  "name": "Bilgi Tabanı: Belge Ekle",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "file_id",
+              "type": "any"
+            },
+            {
+              "name": "file_name",
+              "type": "any"
+            },
+            {
+              "name": "mime_type",
+              "type": "any"
+            },
+            {
+              "name": "file_size",
+              "type": "any"
+            },
+            {
+              "name": "chat_id",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a19957aa-7356-4412-8474-b23918b325e1",
+      "name": "Belge geldi"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kesin kurallar: tür ve boyut sınırı kodda (maliyet ve kötüye kullanım koruması)\nconst IZINLI = { pdf: 'pdf', txt: 'text', md: 'text' };\nconst MAX_MB = 10;\n\nconst g = $json;\nconst ad = String(g.file_name || 'adsiz').replace(/[\\u0000-\\u001f<>]/g, '').slice(0, 200);\nconst uzanti = (ad.split('.').pop() || '').toLowerCase();\nconst boyut = Number(g.file_size) || 0;\n\nlet sebep = null;\nif (!IZINLI[uzanti]) sebep = `Desteklenmeyen dosya türü (.${uzanti}). Sadece PDF, TXT ve MD kabul ediliyor.`;\nelse if (boyut > MAX_MB * 1024 * 1024) sebep = `Dosya çok büyük (${(boyut / 1048576).toFixed(1)} MB). Sınır ${MAX_MB} MB.`;\n\nreturn [{ json: { izin: !sebep, sebep, ad, tur: IZINLI[uzanti] || null, file_id: g.file_id } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "8bd54b6d-d769-4895-af9c-72fcbcd16917",
+      "name": "Kontrol et"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1184d66-d23e-4d74-b3f5-408d59309b0d",
+              "leftValue": "={{ $json.izin }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "c25c8721-8147-4f33-8d97-05bc0412e816",
+      "name": "Uygun mu?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Belge geldi').first().json.chat_id }}",
+        "text": "=⛔ Belge eklenmedi: {{ $('Kontrol et').first().json.sebep }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        200
+      ],
+      "id": "1afb74e9-a08d-4b1b-aa56-c6e8931b103f",
+      "name": "Reddet",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Belge geldi').first().json.chat_id }}",
+        "text": "=📥 {{ $('Kontrol et').first().json.ad }} alındı, işleniyor…",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -120
+      ],
+      "id": "5146fb2f-6709-496b-8be9-2f5a25fe63df",
+      "name": "Alındı",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $('Kontrol et').first().json.file_id }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        -120
+      ],
+      "id": "8de2be5c-109e-4ce9-a477-78cd91bf41cc",
+      "name": "Dosyayı indir",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "601a5d7e-9a19-44c9-bb88-b8e8829b3081",
+              "leftValue": "={{ $('Kontrol et').first().json.tur }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "pdf"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "id": "ac57bc17-e3cc-47f6-af91-8b0173c726ae",
+      "name": "PDF mi?"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -220
+      ],
+      "id": "fa1a629b-86d5-4943-a1fc-8e7d37de0701",
+      "name": "PDF metni"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -20
+      ],
+      "id": "6ed14554-589b-4ac0-bd13-66da048f4450",
+      "name": "Düz metin"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Metni temizle, parmak izini al ve parçalara böl\nconst crypto = require('crypto');\nconst BOYUT = 1200, ORTUSME = 200, MAX_PARCA = 400;\n\nconst kontrol = $('Kontrol et').first().json;\nlet metin = String($json.text ?? $json.data ?? '')\n  .replace(/\\u0000/g, '')              // Postgres metin alanı NUL karakteri kabul etmez\n  .replace(/\\r\\n?/g, '\\n')\n  .replace(/[ \\t]+\\n/g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\n\nif (metin.length < 50) {\n  return [{ json: { hata: 'Belgeden okunabilir metin çıkarılamadı (taranmış görüntü PDF olabilir).', ad: kontrol.ad } }];\n}\n\nfunction parcala(t) {\n  const paragraflar = t.split(/\\n{2,}/).map(p => p.trim()).filter(Boolean);\n  const out = [];\n  let cur = '';\n  for (const p of paragraflar) {\n    if (!cur) { cur = p; }\n    else if ((cur + '\\n\\n' + p).length <= BOYUT) { cur += '\\n\\n' + p; continue; }\n    else { out.push(cur); cur = p; }\n    if (cur.length > BOYUT) {               // tek paragraf çok uzunsa sabit boyutta böl\n      for (let i = 0; i < cur.length; i += BOYUT - ORTUSME) out.push(cur.slice(i, i + BOYUT));\n      cur = '';\n    }\n  }\n  if (cur) out.push(cur);\n  // Bağlam kopmasın: her parçanın başına öncekinin sonunu ekle\n  return out.map((c, i) => i === 0 ? c : out[i - 1].slice(-ORTUSME) + ' … ' + c);\n}\n\nconst parcalar = parcala(metin);\nif (parcalar.length > MAX_PARCA) {\n  return [{ json: { hata: `Belge çok uzun (${parcalar.length} parça). Sınır ${MAX_PARCA} parça.`, ad: kontrol.ad } }];\n}\n\nreturn [{ json: {\n  hata: null,\n  doc_id: crypto.randomUUID(),\n  ad: kontrol.ad,\n  sha256: crypto.createHash('sha256').update(metin).digest('hex'),\n  karakter: metin.length,\n  parcalar,\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -120
+      ],
+      "id": "bf60b3e5-2142-4756-8597-8094ad79a533",
+      "name": "Parçala"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9c7247ef-0e4f-461e-acac-107436f16566",
+              "leftValue": "={{ $json.hata }}",
+              "operator": {
+                "type": "string",
+                "operation": "empty"
+              },
+              "rightValue": null
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -120
+      ],
+      "id": "309536b5-cce4-4f83-a7df-ff6a93e883a0",
+      "name": "Metin var mı?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Belge geldi').first().json.chat_id }}",
+        "text": "=⚠️ {{ $('Parçala').first().json.ad }}: {{ $('Parçala').first().json.hata }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        80
+      ],
+      "id": "91a708fe-89c6-4b1b-84a6-3285fc037e4f",
+      "name": "Okunamadı",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT count(*)::int AS adet FROM kb_documents WHERE sha256 = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Parçala').first().json.sha256 }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        -200
+      ],
+      "id": "02bb929f-a71d-4641-8a55-b7c520b6ee56",
+      "name": "Daha önce eklendi mi?",
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2590ce87-e2a3-4a29-b078-5b24bfbb0474",
+              "leftValue": "={{ $json.adet }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -200
+      ],
+      "id": "580ad566-c2a2-487a-92be-3bf2270fc0a6",
+      "name": "Yeni mi?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Belge geldi').first().json.chat_id }}",
+        "text": "=ℹ️ {{ $('Parçala').first().json.ad }} zaten bilgi tabanında (aynı içerik).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2420,
+        0
+      ],
+      "id": "b22441d8-87b2-41a2-822e-fd9a3d8315ad",
+      "name": "Zaten var",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini toplu vektörleştirme: istek başına en fazla 50 parça\nconst p = $('Parçala').first().json;\nconst GRUP = 50;\nconst out = [];\nfor (let i = 0; i < p.parcalar.length; i += GRUP) {\n  const metinler = p.parcalar.slice(i, i + GRUP);\n  out.push({ json: {\n    baslangic: i,\n    metinler,\n    requests: metinler.map(t => ({\n      model: 'models/gemini-embedding-001',\n      content: { parts: [{ text: t }] },\n      taskType: 'RETRIEVAL_DOCUMENT',\n      title: p.ad,\n      outputDimensionality: 768,\n    })),\n  }});\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -300
+      ],
+      "id": "6fc52023-60ee-400e-88b2-c13b7a14908a",
+      "name": "Gruplara böl"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2640,
+        -300
+      ],
+      "id": "59d0182b-db03-4e2d-82a3-0d967785d65e",
+      "name": "Vektöre çevir",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "CRED_GEMINI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Vektörleri doğrula ve tek sorguda yazılacak veriyi hazırla\nconst p = $('Parçala').first().json;\nconst gruplar = $('Gruplara böl').all();\nconst satirlar = [];\n\n$input.all().forEach((item, b) => {\n  const g = gruplar[b].json;\n  const embs = item.json.embeddings || [];\n  if (embs.length !== g.metinler.length) throw new Error(`Vektör sayısı tutmuyor (${embs.length}/${g.metinler.length})`);\n  embs.forEach((e, k) => {\n    if (!Array.isArray(e.values) || e.values.length !== 768) throw new Error('Beklenmeyen vektör boyutu: ' + (e.values?.length ?? 'yok'));\n    satirlar.push({ i: g.baslangic + k, t: g.metinler[k], v: '[' + e.values.join(',') + ']' });\n  });\n});\n\n// Sorgu parametreleri virgülle ayrıldığı için metinler base64 ile taşınır (içerikteki virgüller bozmasın)\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\nreturn [{ json: {\n  params: [p.doc_id, b64(p.ad), p.sha256, satirlar.length, b64(JSON.stringify(satirlar))].join(','),\n  adet: satirlar.length,\n}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -300
+      ],
+      "id": "1be4c002-184c-4248-bf13-8c9e1ebde7f5",
+      "name": "Kaydı hazırla"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH d AS (\n  INSERT INTO kb_documents (doc_id, name, sha256, chunks)\n  VALUES ($1::uuid, convert_from(decode($2, 'base64'), 'UTF8'), $3, $4::int)\n  RETURNING doc_id\n)\nINSERT INTO kb_chunks (doc_id, chunk_index, content, embedding)\nSELECT (SELECT doc_id FROM d), (e->>'i')::int, e->>'t', (e->>'v')::vector\nFROM jsonb_array_elements(convert_from(decode($5, 'base64'), 'UTF8')::jsonb) AS e;",
+        "options": {
+          "queryReplacement": "={{ $json.params }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3080,
+        -300
+      ],
+      "id": "98f1bcbd-22e5-4cb2-b6d0-4d14c40fbe92",
+      "name": "Veritabanına yaz",
+      "credentials": {
+        "postgres": {
+          "id": "CRED_POSTGRES",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "DATATABLE_ID_AUDIT_LOG",
+          "mode": "list",
+          "cachedResultName": "islem_kayitlari",
+          "cachedResultUrl": "/projects/PROJECT_ID/datatables/DATATABLE_ID_AUDIT_LOG"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tarih": "={{ $now.toISO() }}",
+            "islem": "belge_ekleme",
+            "baslik": "={{ $('Kontrol et').first().json.ad }}",
+            "detay": "={{ $('Kaydı hazırla').first().json.adet + ' parça / ' + $('Parçala').first().json.karakter + ' karakter' }}",
+            "sonuc": "eklendi"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "tarih",
+              "displayName": "tarih",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "islem",
+              "displayName": "islem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "baslik",
+              "displayName": "baslik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "detay",
+              "displayName": "detay",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sonuc",
+              "displayName": "sonuc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3300,
+        -300
+      ],
+      "id": "b5e1782d-30d6-4cdd-a08b-8f10c9f2193c",
+      "name": "Kaydet (eklendi)"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Belge geldi').first().json.chat_id }}",
+        "text": "=📚 Bilgi tabanına eklendi: {{ $('Parçala').first().json.ad }}\n{{ $('Kaydı hazırla').first().json.adet }} parça · {{ $('Parçala').first().json.karakter }} karakter",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3520,
+        -300
+      ],
+      "id": "60085aa7-9035-40d1-8aef-c65b15ef325b",
+      "name": "Eklendi",
+      "credentials": {
+        "telegramApi": {
+          "id": "CRED_TELEGRAM",
+          "name": "Telegram account"
+        }
+      },
+      "retryOnFail": true
+    }
+  ],
+  "connections": {
+    "Belge geldi": {
+      "main": [
+        [
+          {
+            "node": "Kontrol et",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kontrol et": {
+      "main": [
+        [
+          {
+            "node": "Uygun mu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uygun mu?": {
+      "main": [
+        [
+          {
+            "node": "Alındı",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reddet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alındı": {
+      "main": [
+        [
+          {
+            "node": "Dosyayı indir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dosyayı indir": {
+      "main": [
+        [
+          {
+            "node": "PDF mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF mi?": {
+      "main": [
+        [
+          {
+            "node": "PDF metni",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Düz metin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF metni": {
+      "main": [
+        [
+          {
+            "node": "Parçala",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Düz metin": {
+      "main": [
+        [
+          {
+            "node": "Parçala",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parçala": {
+      "main": [
+        [
+          {
+            "node": "Metin var mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Metin var mı?": {
+      "main": [
+        [
+          {
+            "node": "Daha önce eklendi mi?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Okunamadı",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daha önce eklendi mi?": {
+      "main": [
+        [
+          {
+            "node": "Yeni mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yeni mi?": {
+      "main": [
+        [
+          {
+            "node": "Gruplara böl",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Zaten var",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gruplara böl": {
+      "main": [
+        [
+          {
+            "node": "Vektöre çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vektöre çevir": {
+      "main": [
+        [
+          {
+            "node": "Kaydı hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaydı hazırla": {
+      "main": [
+        [
+          {
+            "node": "Veritabanına yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veritabanına yaz": {
+      "main": [
+        [
+          {
+            "node": "Kaydet (eklendi)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaydet (eklendi)": {
+      "main": [
+        [
+          {
+            "node": "Eklendi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
