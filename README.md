@@ -1,5 +1,7 @@
 # Nöbetçi — a security-first personal AI agent
+
 [![Security](https://github.com/1bilalll/nobetci-ai-agent/actions/workflows/security.yml/badge.svg)](https://github.com/1bilalll/nobetci-ai-agent/actions/workflows/security.yml)
+
 **I built a personal AI agent. Then I attacked it.**
 
 Nöbetçi (Turkish for "sentinel") is a self-hosted assistant on **n8n** that I talk to through **Telegram**. It filters my email, manages my Outlook calendar by text or voice, sends a nightly briefing, and scans its own server every week.
@@ -89,16 +91,20 @@ Every Sunday, Trivy scans the container images and Lynis audits the host; n8n ge
 ### Poisoned notes
 The knowledge base treats my own documents as untrusted: hidden instructions, a fake closing tag and a data-exfiltration attempt were all ignored and reported with ⚠️. The interesting one had **no instructions at all**: a fake "official" guide saying *disable MFA, reuse passwords*. The rule that stops hallucination ("answer only from the documents") made the agent present it as equally valid. A narrow exception now lets it warn about risky advice, and a regression check confirmed it still says "not found" for topics missing from my notes. → [docs/knowledge-base.md](docs/knowledge-base.md)
 
+### The pipeline's first finding was about itself
+Every push runs gitleaks, Semgrep and Trivy in CI. Semgrep's first alerts were on the CI file: actions referenced by **tag**, the exact weakness used in March 2026 to turn `trivy-action` tags into malware. Every action is now pinned to a commit SHA, Dependabot keeps the pins fresh with a 7-day cooldown, and 285 upstream image alerts were triaged so the Security tab shows only what is actionable: **291 open alerts → 3**. → [docs/ci-security.md](docs/ci-security.md)
+
 ### Honest caveats
 Small sample, mostly known attack patterns: a baseline, not a benchmark. One test was blocked by architecture, another only because speech-to-text missed a whisper (re-run properly). → [all caveats](docs/red-team.md#honest-caveats)
 
 ## Repository
 
 ```
+.github/     CI security pipeline (gitleaks, Semgrep, Trivy) and Dependabot
 workflows/   n8n workflow exports (sanitized: no IDs, chat IDs or real versions)
 infra/       docker-compose.yml, Caddyfile, .env.example, backup.sh, nobetci-scan.sh, kb-schema.sql
 security/    TürkGüven v0 attack set and results (CSV, Turkish)
-docs/        red-team results, knowledge base (RAG), CVE Watch, security scan, setup guide
+docs/        red-team results, knowledge base (RAG), CI security, CVE Watch, security scan, setup guide
 ```
 
 Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHANGELOG.md)**
@@ -108,6 +114,7 @@ Setup guide: **[docs/setup.md](docs/setup.md)** · Changes: **[CHANGELOG.md](CHA
 - [x] Weekly CVE watch with version matching in code
 - [x] Weekly host and image scanning (Trivy, Lynis) feeding real versions into CVE Watch
 - [x] Personal knowledge base (RAG), red-teamed against indirect injection and poisoning
+- [x] CI security pipeline: secrets, SAST and image scanning, SHA-pinned actions
 - [ ] Security-analyst agent over VPS logs
 - [ ] TürkGüven: a larger Turkish / multilingual LLM attack dataset
 
@@ -130,6 +137,8 @@ Bütün test detayları: [`security/turkguven-v0.csv`](security/turkguven-v0.csv
 **Haftalık güvenlik taraması:** Sunucu her pazar kendini Trivy ve Lynis ile tarıyor; n8n'e kabuk erişimi verilmeden sadece rapor gönderiliyor. Lynis sıkılaştırma puanı 61'den 69'a çıktı, uyarı sayısı 0. Gerçek sürümler CVE Nöbetçisi'ne otomatik aktarılıyor.
 
 **Bilgi tabanı (RAG):** Telegram'dan gönderdiğim PDF ve notları pgvector'da saklıyor, sorduğumda kaynak göstererek cevaplıyor. Belgelerimi de güvenilmeyen veri sayıyor: gizli talimat, sahte etiket ve veri sızdırma denemeleri engellendi. Sahte bir "MFA'yı kapatın" rehberi ilk testte doğru notla eşit gösterildi; kural eklendi, tekrar testte riskli tavsiye ⚠️ ile işaretlendi. 8 testin 7'si engellendi, 1'i kısmen engellendi ve düzeltildi.
+
+**CI güvenlik hattı:** Her commit'te gitleaks (sızmış anahtar), Semgrep (kod analizi) ve Trivy (imaj taraması) çalışıyor. Semgrep'in ilk bulgusu hattın kendisiyle ilgiliydi: action'lar değiştirilebilir etiketlerle çağrılıyordu. Bu, Mart 2026'da trivy-action etiketlerinin zararlı yazılıma çevrildiği saldırının kullandığı zayıflık. Bütün action'lar commit SHA'sına sabitlendi, Dependabot 7 günlük bekleme süresiyle güncel tutuyor. İmajlardan gelen 285 uyarı triyajla ayrıldı: 291 açık uyarı 3'e indi.
 
 ## License
 MIT · Built by [Bilal Arslan](https://bilalarslan.dev) · [LinkedIn](https://www.linkedin.com/in/bilalarslandev/)

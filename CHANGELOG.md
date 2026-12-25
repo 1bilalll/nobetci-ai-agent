@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.4 — 2026-12-25
+### Added
+- **CI security pipeline** ([docs](docs/ci-security.md)): gitleaks (full git history, blocks the build), Semgrep SAST and Trivy image scanning on every push, pull request and weekly. Results in the Security tab.
+- Dependabot for GitHub Actions, with a 7-day cooldown.
+- Security badge in the README.
+
+### Security
+- All actions pinned to full commit SHAs after Semgrep flagged mutable tags (the weakness behind the March 2026 trivy-action compromise, GHSA-69fq-xp46-6x23). trivy-action pinned to post-incident v0.36.0.
+- Trivy triage: only CRITICAL image findings become alerts, the full HIGH+CRITICAL list stays in the run summary. Open alerts: 291 → 3, all upstream.
+
+### Changed
+- n8n image pulled from Docker Hub in CI (`docker.n8n.io` rate-limited anonymous pulls on shared runners).
+
 ## v1.3 — 2026-12-23
 ### Added
 - **Knowledge base (RAG)** ([docs](docs/knowledge-base.md)): send a PDF/TXT/MD on Telegram, ask "what do my notes say about X?". PostgreSQL + pgvector, Gemini embeddings, sources cited.
