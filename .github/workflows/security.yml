@@ -11,16 +11,20 @@ on:
 permissions:
   contents: read
 
+# Every third-party action is pinned to a full commit SHA: tags can be moved
+# (see the trivy-action incident below), commits cannot. Dependabot keeps the
+# pins up to date (.github/dependabot.yml).
+
 jobs:
   gitleaks:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # scan the full git history, not just the last commit
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -33,12 +37,12 @@ jobs:
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Scan
         run: semgrep scan --config p/default --metrics off --sarif --output semgrep.sarif
-      - uses: github/codeql-action/upload-sarif@v4
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
@@ -67,15 +71,37 @@ jobs:
           exit 1
       # v0.36.0 is a post-incident release: older tags were force-pushed
       # to malware in the March 2026 supply-chain attack (GHSA-69fq-xp46-6x23).
-      - uses: aquasecurity/trivy-action@v0.36.0
+      # Full HIGH+CRITICAL list goes to the run summary (tracking only).
+      - name: Scan (summary table)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}
+          format: table
+          output: trivy.txt
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+      - name: Write summary
+        if: always()
+        run: |
+          echo "### Trivy: ${{ matrix.image }} (HIGH + CRITICAL, fixable)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          head -c 60000 trivy.txt >> "$GITHUB_STEP_SUMMARY" || echo "no report" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      # Only CRITICAL goes to the Security tab, so alerts stay actionable.
+      # These are upstream image dependencies: fixed by upgrading the image.
+      - name: Scan (critical to code scanning)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ matrix.image }}
           format: sarif
           output: trivy.sarif
-          severity: CRITICAL,HIGH
+          severity: CRITICAL
+          limit-severities-for-sarif: true # SARIF ignores 'severity' unless this is set
           ignore-unfixed: true
-          exit-code: "0" # report only: base-image CVEs are tracked, not blocking
-      - uses: github/codeql-action/upload-sarif@v4
+          exit-code: "0"
+          skip-setup-trivy: true
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always() && hashFiles('trivy.sarif') != ''
         with:
           sarif_file: trivy.sarif
