@@ -1,5 +1,5 @@
 # Nöbetçi — a security-first personal AI agent
-
+[![Security](https://github.com/1bilalll/nobetci-ai-agent/actions/workflows/security.yml/badge.svg)](https://github.com/1bilalll/nobetci-ai-agent/actions/workflows/security.yml)
 **I built a personal AI agent. Then I attacked it.**
 
 Nöbetçi (Turkish for "sentinel") is a self-hosted assistant on **n8n** that I talk to through **Telegram**. It filters my email, manages my Outlook calendar by text or voice, sends a nightly briefing, and scans its own server every week.
