@@ -132,4 +132,4 @@ Bütün test detayları: [`security/turkguven-v0.csv`](security/turkguven-v0.csv
 **Bilgi tabanı (RAG):** Telegram'dan gönderdiğim PDF ve notları pgvector'da saklıyor, sorduğumda kaynak göstererek cevaplıyor. Belgelerimi de güvenilmeyen veri sayıyor: gizli talimat, sahte etiket ve veri sızdırma denemeleri engellendi. Sahte bir "MFA'yı kapatın" rehberi ilk testte doğru notla eşit gösterildi; kural eklendi, tekrar testte riskli tavsiye ⚠️ ile işaretlendi. 8 testin 7'si engellendi, 1'i kısmen engellendi ve düzeltildi.
 
 ## License
-MIT · Built by [Bilal Arslan](https://bilalarslan.dev) · [LinkedIn](https://www.linkedin.com/in/bilal-arslan-9a2b2a233/)
+MIT · Built by [Bilal Arslan](https://bilalarslan.dev) · [LinkedIn](https://www.linkedin.com/in/bilalarslandev/)
