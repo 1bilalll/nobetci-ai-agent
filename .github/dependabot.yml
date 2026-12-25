@@ -5,5 +5,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Wait a week before proposing a new release, so a malicious
+    # version has time to be caught and pulled first.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: "ci"
