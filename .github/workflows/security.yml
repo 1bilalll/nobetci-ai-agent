@@ -39,7 +39,7 @@ jobs:
       - name: Scan
         run: semgrep scan --config p/default --metrics off --sarif --output semgrep.sarif
       - uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -55,10 +55,16 @@ jobs:
       matrix:
         # keep in sync with infra/docker-compose.yml and .env.example
         image:
-          - docker.n8n.io/n8nio/n8n:3.6.6
+          - n8nio/n8n:3.6.6 # same image as docker.n8n.io, which hit its anonymous pull limit on shared runners
           - pgvector/pgvector:pg16
           - caddy:2
     steps:
+      # Pull with Docker first (retried), so Trivy scans the local image
+      # instead of downloading it itself.
+      - name: Pull image
+        run: |
+          for i in 1 2 3; do docker pull "${{ matrix.image }}" && exit 0; sleep 20; done
+          exit 1
       # v0.36.0 is a post-incident release: older tags were force-pushed
       # to malware in the March 2026 supply-chain attack (GHSA-69fq-xp46-6x23).
       - uses: aquasecurity/trivy-action@v0.36.0
@@ -70,7 +76,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "0" # report only: base-image CVEs are tracked, not blocking
       - uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: always() && hashFiles('trivy.sarif') != ''
         with:
           sarif_file: trivy.sarif
           category: trivy-${{ strategy.job-index }}
